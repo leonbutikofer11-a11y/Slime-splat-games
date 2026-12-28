@@ -1,0 +1,328 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <title>Slime Splat Games - VR Prototype</title>
+
+  <script src="https://aframe.io/releases/1.7.0/aframe.min.js"></script>
+</head>
+
+<body>
+
+<a-scene>
+
+  <!-- ROOM -->
+
+  <!-- Floor -->
+  <a-box
+    position="0 0 0"
+    width="10"
+    height="0.2"
+    depth="10"
+    color="#555555">
+  </a-box>
+
+  <!-- Ceiling -->
+  <a-box
+    position="0 5 0"
+    width="10"
+    height="0.2"
+    depth="10"
+    color="#333333">
+  </a-box>
+
+  <!-- Back wall -->
+  <a-box
+    position="0 2.5 -5"
+    width="10"
+    height="5"
+    depth="0.2"
+    color="#888888">
+  </a-box>
+
+  <!-- Front wall -->
+  <a-box
+    position="0 2.5 5"
+    width="10"
+    height="5"
+    depth="0.2"
+    color="#888888">
+  </a-box>
+
+  <!-- Left wall -->
+  <a-box
+    position="-5 2.5 0"
+    width="0.2"
+    height="5"
+    depth="10"
+    color="#777777">
+  </a-box>
+
+  <!-- Right wall -->
+  <a-box
+    position="5 2.5 0"
+    width="0.2"
+    height="5"
+    depth="10"
+    color="#777777">
+  </a-box>
+
+
+  <!-- PLAYER -->
+
+  <a-entity
+    id="player"
+    position="0 1.7 0"
+    movement-system
+    arm-follow>
+
+    <!-- VR CAMERA -->
+    <a-camera position="0 0 0"></a-camera>
+
+    <!-- LEFT CONTROLLER -->
+    <a-entity
+      id="leftHand"
+      hand-controls="hand: left">
+    </a-entity>
+
+    <!-- RIGHT CONTROLLER -->
+    <a-entity
+      id="rightHand"
+      hand-controls="hand: right">
+    </a-entity>
+
+    <!-- LEFT ARM -->
+    <a-entity id="leftArm">
+      <a-cylinder
+        id="leftArmMesh"
+        radius="0.09"
+        height="0.5"
+        color="#3677CC">
+      </a-cylinder>
+
+      <a-sphere
+        id="leftHandMesh"
+        radius="0.13"
+        color="#F0B58A">
+      </a-sphere>
+    </a-entity>
+
+    <!-- RIGHT ARM -->
+    <a-entity id="rightArm">
+      <a-cylinder
+        id="rightArmMesh"
+        radius="0.09"
+        height="0.5"
+        color="#3677CC">
+      </a-cylinder>
+
+      <a-sphere
+        id="rightHandMesh"
+        radius="0.13"
+        color="#F0B58A">
+      </a-sphere>
+    </a-entity>
+
+  </a-entity>
+
+
+  <!-- LIGHTING -->
+
+  <a-light
+    type="ambient"
+    color="#FFFFFF"
+    intensity="0.8">
+  </a-light>
+
+  <a-light
+    type="directional"
+    position="1 4 2"
+    intensity="0.8">
+  </a-light>
+
+</a-scene>
+
+
+<script>
+
+// =====================================
+// PLAYER MOVEMENT
+// =====================================
+
+AFRAME.registerComponent('movement-system', {
+
+  init: function () {
+
+    this.velocity = new THREE.Vector3();
+
+    this.previousLeft = new THREE.Vector3();
+    this.previousRight = new THREE.Vector3();
+
+    this.leftReady = false;
+    this.rightReady = false;
+
+    this.gravity = 9.8;
+    this.groundHeight = 1.7;
+    this.pushStrength = 8;
+
+  },
+
+  tick: function (time, deltaTime) {
+
+    const dt = Math.min(deltaTime / 1000, 0.05);
+
+    const leftHand = document.querySelector('#leftHand');
+    const rightHand = document.querySelector('#rightHand');
+
+    if (!leftHand || !rightHand) return;
+
+    const leftPosition = new THREE.Vector3();
+    const rightPosition = new THREE.Vector3();
+
+    leftHand.object3D.getWorldPosition(leftPosition);
+    rightHand.object3D.getWorldPosition(rightPosition);
+
+    // LEFT HAND MOVEMENT
+
+    if (this.leftReady) {
+
+      const movement = new THREE.Vector3()
+        .subVectors(leftPosition, this.previousLeft);
+
+      if (leftPosition.y < 1.3 && movement.length() > 0.01) {
+
+        this.velocity.x -= movement.x * this.pushStrength;
+        this.velocity.z -= movement.z * this.pushStrength;
+
+      }
+
+    }
+
+    // RIGHT HAND MOVEMENT
+
+    if (this.rightReady) {
+
+      const movement = new THREE.Vector3()
+        .subVectors(rightPosition, this.previousRight);
+
+      if (rightPosition.y < 1.3 && movement.length() > 0.01) {
+
+        this.velocity.x -= movement.x * this.pushStrength;
+        this.velocity.z -= movement.z * this.pushStrength;
+
+      }
+
+    }
+
+    this.previousLeft.copy(leftPosition);
+    this.previousRight.copy(rightPosition);
+
+    this.leftReady = true;
+    this.rightReady = true;
+
+    // GRAVITY
+
+    this.velocity.y -= this.gravity * dt;
+
+    // APPLY MOVEMENT
+
+    const position = this.el.object3D.position;
+
+    position.x += this.velocity.x * dt;
+    position.y += this.velocity.y * dt;
+    position.z += this.velocity.z * dt;
+
+    // GROUND CHECK
+
+    if (position.y < this.groundHeight) {
+
+      position.y = this.groundHeight;
+      this.velocity.y = 0;
+
+    }
+
+    // FRICTION
+
+    this.velocity.x *= 0.98;
+    this.velocity.z *= 0.98;
+
+  }
+
+});
+
+
+// =====================================
+// ARM FOLLOWING
+// =====================================
+
+AFRAME.registerComponent('arm-follow', {
+
+  tick: function () {
+
+    const sides = ['left', 'right'];
+
+    sides.forEach(side => {
+
+      const controller = document.querySelector('#' + side + 'Hand');
+      const armMesh = document.querySelector('#' + side + 'ArmMesh');
+      const handMesh = document.querySelector('#' + side + 'HandMesh');
+
+      if (!controller || !armMesh || !handMesh) return;
+
+      // Get controller position in world space
+
+      const handPosition = new THREE.Vector3();
+
+      controller.object3D.getWorldPosition(handPosition);
+
+      // Convert to player-local coordinates
+
+      const localHand = this.el.object3D.worldToLocal(
+        handPosition.clone()
+      );
+
+      // Shoulder position
+
+      const shoulder = new THREE.Vector3(
+        side === 'left' ? -0.25 : 0.25,
+        -0.3,
+        0
+      );
+
+      // Position hand
+
+      handMesh.object3D.position.copy(localHand);
+
+      // Position arm halfway between shoulder and hand
+
+      const middle = new THREE.Vector3()
+        .addVectors(shoulder, localHand)
+        .multiplyScalar(0.5);
+
+      armMesh.object3D.position.copy(middle);
+
+      // Rotate arm toward hand
+
+      const direction = new THREE.Vector3()
+        .subVectors(localHand, shoulder);
+
+      armMesh.object3D.scale.y = direction.length() / 0.5;
+
+      armMesh.object3D.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        direction.normalize()
+      );
+
+    });
+
+  }
+
+});
+
+</script>
+
+</body>
+</html>
